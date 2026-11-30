@@ -26,33 +26,50 @@ A small [MCP](https://modelcontextprotocol.io) server for one person's
 
 ## Tools
 
-| Tool | What it does |
-|---|---|
-| `get_company` | Company details and current user |
-| `list_bank_accounts` | Bank accounts and balances |
-| `list_bank_transactions` | Transactions for an account (e.g. `view=unexplained`) |
-| `list_invoices` | Sales invoices |
-| `list_bills` | Bills |
-| `list_expenses` | Expense claims |
-| `list_contacts` | Clients and suppliers |
-| `profit_and_loss` | P&L summary for a date range |
-| `balance_sheet` | Balance sheet as at a date |
-| `freeagent_get` | Any other GET endpoint (projects, timeslips, VAT returns, …) |
+73 tools by default (78 with sensitive tools on, 34 in read-only mode). Any
+linked record (contact, project, task, user, category, bank account, invoice,
+bill) can be given as an ID or a full URL; categories use nominal codes.
 
-Pagination is followed automatically (up to 10 pages of 100).
-
-### Write tools
+**Workflow tools**
 
 | Tool | What it does |
 |---|---|
-| `needs_attention` | Review queue, unexplained transactions, open invoices, unbilled time (read-only) |
+| `needs_attention` | Review queue, unexplained transactions, open invoices and unbilled time, in one call |
 | `approve_explanations` | Approve explanations FreeAgent marked for review |
-| `explain_transaction` | Categorise a transaction, or match it to an invoice/bill/transfer |
-| `delete_explanations` | Undo explanations (preview unless `confirm`) |
-| `create_timeslips` / `update_timeslip` / `delete_timeslips` | Timesheets (delete previews unless `confirm`) |
-| `create_invoice_draft` | Draft invoice from a project's unbilled timeslips. Never sends |
-| `mark_invoice_sent` / `email_invoice` / `delete_invoice` | Preview unless `confirm`; drafts only |
-| `mark_invoice_draft` | Undo mark-as-sent |
+| `explain_transaction` | Categorise a transaction, or match it to an invoice, bill or transfer |
+| `create_timeslips` | Log time for several days at once |
+| `create_invoice_draft` | Draft invoice from a project's unbilled timeslips (never sends) |
+| `mark_invoice_sent` / `mark_invoice_draft` / `email_invoice` / `cancel_invoice` | Invoice status changes; preview unless `confirm` |
+
+**Records** (generated from one table in `resources.go`): `list_*`, `get_*`,
+`create_*`, `update_*` and `delete_*` (preview unless `confirm`) for contacts,
+projects, tasks, expenses, bills, estimates and credit notes;
+`transition_estimate` / `transition_credit_note`; users and bank accounts
+(writes are sensitive); single bank transactions, explanations, timeslips
+(plus `start_timer` / `stop_timer`) and invoices.
+
+**Reports**: `profit_and_loss`, `balance_sheet`, `trial_balance`,
+`tax_timeline`, `list_categories`, `get_company`, `list_bank_accounts`,
+`list_bank_transactions`, `list_invoices`, and `freeagent_get` for any other
+read-only endpoint. Pagination is followed automatically.
+
+## Security
+
+Text returned by FreeAgent (bank references, contact names, comments) can be
+written by third parties, so it may contain instructions aimed at the model.
+The server tells the model to treat it as data, and limits what such text could
+achieve:
+
+- Every tool is annotated read-only, write or destructive, so clients can ask
+  before acting. Deletes, sending, emailing, cancelling and status changes
+  return a preview and only run when repeated with `confirm=true`.
+- **Sensitive tools are off** unless `FREEAGENT_ENABLE_SENSITIVE_TOOLS=true`:
+  creating, changing or deleting users; creating or changing bank accounts;
+  changing a contact's email; emailing an invoice anywhere other than the
+  client's address on file.
+- `FREEAGENT_READ_ONLY=true` registers only read-only tools.
+
+Inspired in part by [samaxbytez/freeagent-mcp](https://github.com/samaxbytez/freeagent-mcp).
 
 ## Remote connector (Claude app)
 
@@ -103,6 +120,8 @@ Then in Claude: Settings → Connectors → Add custom connector →
 | `FREEAGENT_SANDBOX` | `false` — set `true` to use api.sandbox.freeagent.com |
 | `FREEAGENT_TOKEN_PATH` | `~/.config/freeagent-mcp/token.json` |
 | `FREEAGENT_REDIRECT_PORT` | `8765` |
+| `FREEAGENT_READ_ONLY` | `false` |
+| `FREEAGENT_ENABLE_SENSITIVE_TOOLS` | `false` |
 
 ## Development
 

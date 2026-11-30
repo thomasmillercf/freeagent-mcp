@@ -72,9 +72,7 @@ func run() error {
 		BaseURL: cfg.BaseURL(),
 		HTTP:    oauth2.NewClient(httpCtx, ts),
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "freeagent", Version: "0.2.0"}, nil)
-	registerTools(server, client)
-	registerWriteTools(server, client)
+	server := newServer(client, policyFromEnv())
 
 	if cmd == "serve-http" {
 		return runRemote(ctx, cfg, server)

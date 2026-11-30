@@ -190,10 +190,10 @@ type NeedsAttentionArgs struct {
 
 // ---------- registration ----------
 
-func registerWriteTools(s *mcp.Server, c *Client) {
+func registerWriteTools(s *mcp.Server, c *Client, p Policy) {
 	me := &meCache{}
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name: "needs_attention",
 		Description: "One-stop check of what needs doing: bank transactions marked for review (with their " +
 			"explanation IDs, ready for approve_explanations), unexplained transactions per account, " +
@@ -285,7 +285,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(result)
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name: "approve_explanations",
 		Description: "Approve bank transaction explanations that FreeAgent guessed and marked for review. " +
 			"Get explanation IDs from needs_attention. Returns each explanation's marked_for_review afterwards.",
@@ -308,7 +308,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(results)
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name: "explain_transaction",
 		Description: "Explain (categorise) an unexplained bank transaction. Use category for ordinary " +
 			"income/expenses (look up codes with freeagent_get /categories), paid_invoice for a customer " +
@@ -360,7 +360,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(r)
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name:        "delete_explanations",
 		Description: "Delete bank transaction explanations (making the transactions unexplained again). Preview unless confirm=true.",
 		Annotations: writeDanger,
@@ -368,7 +368,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return deleteMany(ctx, c, "bank_transaction_explanations", "bank_transaction_explanation", a)
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name: "create_timeslips",
 		Description: "Log time against a project: one entry per day (e.g. 8 hours for each weekday). " +
 			"Find project and task IDs with freeagent_get /projects and /tasks.",
@@ -419,7 +419,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(r)
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name:        "update_timeslip",
 		Description: "Change a timeslip's date, hours, comment or task.",
 		Annotations: writeSafe,
@@ -447,7 +447,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(r)
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name:        "delete_timeslips",
 		Description: "Delete timeslips. Preview unless confirm=true.",
 		Annotations: writeDanger,
@@ -455,7 +455,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return deleteMany(ctx, c, "timeslips", "timeslip", a)
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name: "create_invoice_draft",
 		Description: "Create a DRAFT invoice for a project, pulling in its unbilled timeslips. Nothing is sent " +
 			"to the client; use mark_invoice_sent or email_invoice afterwards. Returns the draft for review.",
@@ -514,7 +514,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(map[string]any{"created_draft": invoiceSummary(created), "note": "This is a draft; nothing has been sent."})
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name:        "mark_invoice_sent",
 		Description: "Mark an invoice as sent (finalises it, without emailing). Preview unless confirm=true.",
 		Annotations: writeDanger,
@@ -536,7 +536,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(map[string]any{"done": true, "invoice": invoiceSummary(inv)})
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name:        "mark_invoice_draft",
 		Description: "Move an invoice back to draft (undo mark_invoice_sent).",
 		Annotations: writeSafe,
@@ -551,10 +551,10 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(invoiceSummary(inv))
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name: "email_invoice",
-		Description: "Email an invoice to the client via FreeAgent (uses FreeAgent's email template unless " +
-			"subject/body are given). Preview unless confirm=true.",
+		Description: "Email an invoice to the client's address on file using FreeAgent's email template. Custom " +
+			"recipients/subject/body need FREEAGENT_ENABLE_SENSITIVE_TOOLS. Preview unless confirm=true.",
 		Annotations: writeDanger,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, a EmailInvoiceArgs) (*mcp.CallToolResult, any, error) {
 		inv, err := c.invoice(ctx, a.Invoice)
@@ -562,6 +562,9 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 			return nil, nil, err
 		}
 		email := map[string]any{}
+		if !p.AllowSensitive && (a.To != "" || a.Subject != "" || a.Body != "") {
+			return nil, nil, errors.New("custom recipients/subject/body are disabled (set FREEAGENT_ENABLE_SENSITIVE_TOOLS=true); omit them to send FreeAgent's template email to the client's address on file")
+		}
 		if a.To == "" && a.Subject == "" && a.Body == "" {
 			email["use_template"] = true
 		} else {
@@ -579,7 +582,7 @@ func registerWriteTools(s *mcp.Server, c *Client) {
 		return jsonResult(map[string]any{"sent": true, "invoice": invoiceSummary(inv)})
 	})
 
-	mcp.AddTool(s, &mcp.Tool{
+	addTool(s, p, false, &mcp.Tool{
 		Name:        "delete_invoice",
 		Description: "Delete a DRAFT invoice (its timeslips become unbilled again). Refuses non-drafts. Preview unless confirm=true.",
 		Annotations: writeDanger,

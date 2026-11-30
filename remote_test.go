@@ -12,8 +12,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const testPassword = "correct horse battery staple"
@@ -30,8 +28,7 @@ func newTestRemote(t *testing.T) (*httptest.Server, *authServer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: "t", Version: "1"}, nil)
-	registerTools(s, &Client{BaseURL: "https://api.invalid/v2", HTTP: http.DefaultClient})
+	s := newServer(&Client{BaseURL: "https://api.invalid/v2", HTTP: http.DefaultClient}, Policy{})
 	srv := httptest.NewServer(remoteHandler(a, s))
 	t.Cleanup(srv.Close)
 	return srv, a

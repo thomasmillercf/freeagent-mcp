@@ -42,7 +42,8 @@ func nextLink(h http.Header) string {
 // buildURL turns an API path like "/bank_transactions" plus query params into
 // a full URL. Only relative paths under the API root are allowed.
 func (c *Client) buildURL(path string, params map[string]string) (string, error) {
-	if !strings.HasPrefix(path, "/") || strings.Contains(path, "://") || strings.Contains(path, "..") {
+	pathOnly, _, _ := strings.Cut(path, "?")
+	if !strings.HasPrefix(pathOnly, "/") || strings.Contains(pathOnly, "://") || strings.Contains(pathOnly, "..") {
 		return "", fmt.Errorf("path must be a relative API path starting with '/', e.g. /invoices")
 	}
 	u, err := url.Parse(c.BaseURL + path)
@@ -71,6 +72,9 @@ func (c *Client) do(ctx context.Context, method, rawURL string, payload []byte) 
 		}
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", userAgent)
+		// Opt in to the API behaviour that becomes FreeAgent's default on 2026-12-01
+		// (explanations return an attachments array).
+		req.Header.Set("X-Api-Version", "2026-09-01")
 		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
