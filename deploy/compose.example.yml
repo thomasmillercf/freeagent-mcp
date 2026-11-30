@@ -1,0 +1,32 @@
+# Example compose file (written for a TrueNAS custom app). Replace /srv/freeagent-mcp
+# with your own folder. The container has no route out: it joins an internal
+# network shared only with the reverse proxy, and FreeAgent API calls go through
+# the proxy's relay (see README).
+services:
+  web:
+    build:
+      context: /srv/freeagent-mcp/app
+    image: freeagent-mcp:local
+    pull_policy: build
+    restart: unless-stopped
+    networks:
+      edge:
+        aliases: [freeagent]
+    env_file: ["/srv/freeagent-mcp/.env"]
+    volumes:
+      - /srv/freeagent-mcp/data:/data
+    user: "1001:1001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 50
+    healthcheck:
+      test: ["CMD", "/freeagent-mcp", "health"]
+      interval: 30s
+      timeout: 4s
+
+networks:
+  edge:
+    external: true
+    name: edge-freeagent   # internal network created by the proxy's compose

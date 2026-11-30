@@ -1,0 +1,5 @@
+.env
+*.token.json
+/freeagent-mcp
+/bin/
+/deploy/freeagent-mcp
